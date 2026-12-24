@@ -1,0 +1,6 @@
+# Paket (app/ klasöründen üretilir)
+*.zip
+
+node_modules/
+.env
+.env.*

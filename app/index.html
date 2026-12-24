@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Tavuk Tartım Hesaplama</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="description" content="Kantar ağırlığından palet ve koli darasını düşüp net tavuk ağırlığını hesaplar. İnternetsiz çalışır.">
+<meta name="theme-color" content="#0a4d9c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script>
+try {
+  const t = (JSON.parse(localStorage.getItem('tavuk.ayarlar')) || {}).theme || 'system';
+  document.documentElement.dataset.theme = t !== 'system' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+} catch (e) {}
+</script>
+</head>
+<body>
+
+<main id="view-tartim" class="view">
+  <div class="scroll">
+    <h1 id="mainTitle">TAVUK TARTIM HESAPLAMA</h1>
+    <div id="editBar" class="editbar" hidden>
+      <span id="editText"></span>
+      <button id="editCancel" type="button">VAZGEÇ</button>
+    </div>
+    <div id="boxes" class="boxes"></div>
+    <div class="field gross">
+      <div class="entry">
+        <input id="gross" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0,000" aria-describedby="msg">
+        <span>KG</span>
+      </div>
+      <label for="gross">KANTAR AĞIRLIĞI</label>
+    </div>
+    <div class="field pallet">
+      <label for="pallet">PALET DARASI</label>
+      <div class="entry">
+        <input id="pallet" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-describedby="msg">
+        <span>KG</span>
+      </div>
+    </div>
+  </div>
+  <section class="panel" id="panel" aria-label="Sonuç">
+    <div class="panel-top">
+      <div>
+        <h2>NET TAVUK AĞIRLIĞI</h2>
+        <p class="net"><output id="net" for="gross pallet">—</output> <span>KG</span></p>
+      </div>
+      <button id="primary" type="button" class="onslab">YENİ TARTIM</button>
+    </div>
+    <p id="msg" class="msg" role="status"></p>
+    <dl class="sum">
+      <div><dt>Toplam koli sayısı</dt><dd id="sCount"></dd></div>
+      <div><dt>Toplam koli darası</dt><dd id="sBox"></dd></div>
+      <div><dt>Palet darası</dt><dd id="sPallet"></dd></div>
+      <div><dt>Toplam düşülen dara</dt><dd id="sTare"></dd></div>
+      <div><dt>Brüt ağırlık</dt><dd id="sGross"></dd></div>
+    </dl>
+  </section>
+</main>
+
+<main id="view-hizli" class="view" hidden>
+  <div class="scroll quick" id="quickEntry">
+    <h1>HIZLI HESAPLAMA</h1>
+    <div id="types" class="types"></div>
+    <button id="qGross" type="button" class="qgross">
+      <span class="lbl">KANTAR AĞIRLIĞI</span>
+      <span class="val"><b id="qGrossVal"></b> KG</span>
+    </button>
+    <p id="qMsg" class="qmsg" role="status"></p>
+    <div id="pad" class="pad"></div>
+    <button id="qCalc" type="button" class="calc">HESAPLA</button>
+  </div>
+  <section class="panel full" id="quickResult" data-state="ok" aria-label="Hızlı hesaplama sonucu" hidden>
+    <h2>NET TAVUK AĞIRLIĞI</h2>
+    <p class="net"><output id="qNet"></output> <span>KG</span></p>
+    <p class="msg">Geçmişe kaydedildi</p>
+    <dl class="sum" id="qSum"></dl>
+    <div class="qactions">
+      <button id="qFix" type="button" class="ghost">DÜZELT</button>
+      <button id="qNew" type="button" class="onslab">YENİ TARTIM</button>
+    </div>
+  </section>
+</main>
+
+<main id="view-gecmis" class="view" hidden>
+  <div class="scroll">
+    <h1>TARTIM GEÇMİŞİ</h1>
+    <div id="history"></div>
+    <button id="more" type="button" class="wide" hidden>DAHA ESKİ TARTIMLAR</button>
+  </div>
+</main>
+
+<main id="view-ayarlar" class="view" hidden>
+  <div class="scroll settings">
+    <h1>AYARLAR</h1>
+    <section>
+      <label for="setPallet">Palet ağırlığı</label>
+      <div class="entry">
+        <input id="setPallet" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-describedby="setPalletHint">
+        <span>KG</span>
+      </div>
+      <p id="setPalletHint" class="hint"></p>
+      <button id="resetPallet" type="button" class="wide">14 KG YAP</button>
+    </section>
+    <section>
+      <h2 id="themeLabel">Görünüm</h2>
+      <div class="seg" id="theme" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-t="system">Telefona göre</button>
+        <button type="button" data-t="light">Açık</button>
+        <button type="button" data-t="dark">Koyu</button>
+      </div>
+    </section>
+    <section id="installBox">
+      <h2>Ana ekrana ekle</h2>
+      <p class="hint" id="installHint">Chrome’da sağ üstteki üç nokta menüsünü açın, “Ana ekrana ekle” ya da “Uygulamayı yükle” seçeneğine dokunun.</p>
+      <button id="install" type="button" class="calc" hidden>UYGULAMAYI YÜKLE</button>
+    </section>
+    <section>
+      <h2>İnternetsiz kullanım</h2>
+      <p class="hint" id="offlineHint">Hazırlanıyor.</p>
+      <p class="hint">Kayıtlar yalnızca bu telefonda durur. Chrome’un site verileri silinirse kayıtlar da silinir.</p>
+    </section>
+  </div>
+</main>
+
+<nav id="nav" aria-label="Bölümler">
+  <button type="button" data-v="tartim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20l1-6h12l1 6M12 14v-3M5 11h14M8.5 4.5h7v4h-7z"/></svg>Tartım</button>
+  <button type="button" data-v="hizli"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8.5 6.5h7v3h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01"/></svg>Hızlı</button>
+  <button type="button" data-v="gecmis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.5 6M3 4v5h5M12 7.5V12l3.5 2"/></svg>Geçmiş</button>
+  <button type="button" data-v="ayarlar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Ayarlar</button>
+</nav>
+
+<div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button id="toastBtn" type="button">GERİ AL</button></div>
+
+<dialog id="ask" aria-labelledby="askTitle" tabindex="-1">
+  <h2 id="askTitle">Kantar ağırlığı değişti</h2>
+  <p id="askText"></p>
+  <button id="askNew" type="button" class="calc">YENİ PALET</button>
+  <p class="hint" id="askNewHint"></p>
+  <button id="askFix" type="button" class="wide">DÜZELTME</button>
+  <p class="hint" id="askFixHint"></p>
+</dialog>
+
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

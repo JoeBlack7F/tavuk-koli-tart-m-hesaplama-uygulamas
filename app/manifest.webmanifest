@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Tavuk Tartım Hesaplama",
+  "short_name": "Tavuk Tartım",
+  "description": "Kantar ağırlığından palet ve koli darasını düşüp net tavuk ağırlığını hesaplar.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a4d9c",
+  "theme_color": "#0a4d9c",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
