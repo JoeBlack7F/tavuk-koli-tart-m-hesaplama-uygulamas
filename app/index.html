@@ -35,11 +35,15 @@ try {
       <label for="gross">KANTAR AĞIRLIĞI</label>
     </div>
     <div class="field pallet">
-      <label for="pallet">PALET DARASI</label>
-      <div class="entry">
-        <input id="pallet" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-describedby="msg">
+      <div id="palletMode" class="seg two" role="group" aria-label="Palet">
+        <button type="button" data-on="1">PALETLİ</button>
+        <button type="button" data-on="0">PALETSİZ</button>
+      </div>
+      <div class="entry" id="palletEntry">
+        <input id="pallet" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Palet darası" aria-describedby="msg">
         <span>KG</span>
       </div>
+      <p id="palletNone" class="nopallet">Palet düşülmez</p>
     </div>
   </div>
   <section class="panel" id="panel" aria-label="Sonuç">
@@ -69,6 +73,10 @@ try {
       <span class="lbl">KANTAR AĞIRLIĞI</span>
       <span class="val"><b id="qGrossVal"></b> KG</span>
     </button>
+    <div id="qPalletMode" class="seg two" role="group" aria-label="Palet">
+      <button type="button" data-on="1">PALETLİ</button>
+      <button type="button" data-on="0">PALETSİZ</button>
+    </div>
     <p id="qMsg" class="qmsg" role="status"></p>
     <div id="pad" class="pad"></div>
     <button id="qCalc" type="button" class="calc">HESAPLA</button>

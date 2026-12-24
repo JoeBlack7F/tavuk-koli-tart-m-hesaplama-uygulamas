@@ -55,7 +55,8 @@ const records = {
 const settings = (() => {
   const s = store.read(K.settings, {});
   return {
-    pallet: Number.isInteger(s.pallet) && s.pallet >= 0 ? s.pallet : DEFAULT_PALLET,
+    pallet: Number.isInteger(s.pallet) && s.pallet > 0 ? s.pallet : DEFAULT_PALLET,   // hiç 0 olmaz; paletsiz ayrı seçimdir
+    palletOn: s.palletOn !== false,
     theme: ['light', 'dark'].includes(s.theme) ? s.theme : 'system',
   };
 })();
@@ -63,8 +64,8 @@ const saveSettings = () => store.write(K.settings, settings);
 
 /* ---------- Durum ---------- */
 const noBoxes = () => Object.fromEntries(BOXES.map(b => [b.id, 0]));
-const blankDraft = () => ({ id: null, counts: noBoxes(), gross: '', pallet: formatKg(settings.pallet), grossDone: false, last: 0, before: null });
-const blankQuick = () => ({ id: null, counts: noBoxes(), gross: '', active: 'buyuk', fresh: true, done: false, pallet: settings.pallet });
+const blankDraft = () => ({ id: null, counts: noBoxes(), gross: '', on: settings.palletOn, pallet: formatKg(settings.pallet), grossDone: false, last: 0, before: null });
+const blankQuick = () => ({ id: null, counts: noBoxes(), gross: '', active: 'buyuk', fresh: true, done: false, on: settings.palletOn, pallet: settings.pallet });
 
 const saved = store.read(K.draft, {});
 const restore = (blank, old) => (old && old.counts ? { ...blank, ...old, counts: { ...blank.counts, ...old.counts } } : blank);
@@ -77,10 +78,16 @@ let shown = 50;
 let saveTimer = 0;
 
 const work = () => edit || draft;
-const values = w => ({ counts: w.counts, gross: parseKg(w.gross), pallet: parseKg(w.pallet) });
+const values = w => ({ counts: w.counts, gross: parseKg(w.gross), pallet: w.on ? parseKg(w.pallet) : 0 });
 const saveDraft = () => store.write(K.draft, { main: draft, quick });
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const isBlank = w => !w.gross && BOXES.every(b => !w.counts[b.id]);
+
+/* İlk sürümde paletsiz tartım, palet ağırlığına 0 yazılarak yapılıyordu. */
+if (saved.main && !('on' in saved.main)) draft.on = parseKg(draft.pallet) !== 0 || isBlank(draft);
+if (saved.quick && !('on' in saved.quick)) quick.on = quick.pallet > 0 || !quick.id;
+if (!(parseKg(draft.pallet) > 0)) draft.pallet = formatKg(settings.pallet);
+if (!(quick.pallet > 0)) quick.pallet = settings.pallet;
 
 function toRecord(v, r, id, time) {
   return { id: id || newId(), t: time || Date.now(), counts: { ...v.counts }, gross: v.gross, pallet: v.pallet, boxTare: r.boxTare, net: r.net };
@@ -94,6 +101,7 @@ const fDayYear = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long
 const fFull = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const kg = g => (g == null || Number.isNaN(g) ? '—' : formatKg(g) + ' kg');
 const sizeOf = g => (g >= 10000000 ? ' long xlong' : g >= 1000000 ? ' long' : '');
+const palletText = g => (g === 0 ? 'Paletsiz' : kg(g));
 const boxText = counts => BOXES.filter(b => counts[b.id]).map(b => `${counts[b.id]} ${b.short.toLocaleLowerCase('tr')}`).join(', ');
 
 function problemText(r) {
@@ -101,7 +109,7 @@ function problemText(r) {
     case 'empty': return 'Koli adedini ve kantar ağırlığını girin';
     case 'gross': return 'Kantar ağırlığını girin';
     case 'boxes': return 'Koli adedi girilmedi, kaydedilmedi';
-    case 'pallet': return 'Palet darasını girin (palet yoksa 0)';
+    case 'pallet': return 'Palet ağırlığını girin';
     case 'low': return `Kantar, toplam daradan (${formatKg(r.tare)} kg) fazla olmalı`;
   }
   return '';
@@ -172,12 +180,25 @@ bindKg($('gross'), text => { touch(); work().gross = text; changed(); }, text =>
   }
 });
 bindKg($('pallet'), text => { touch(); work().pallet = text; changed(); }, text => {
-  work().pallet = text;
-  const g = parseKg(text);
-  if (!edit && Number.isInteger(g) && g !== settings.pallet) { settings.pallet = g; saveSettings(); }
+  const g = parseKg(text), rec = edit && records.find(edit.id);
+  if (g > 0) {
+    work().pallet = text;
+    if (!edit && g !== settings.pallet) { settings.pallet = g; saveSettings(); }
+  } else {                                  // silinirse ağırlık geri gelir, 0 yazmak paletsiz demektir
+    work().pallet = formatKg((rec && rec.pallet) || settings.pallet);
+    if (g === 0) setMode(false);
+  }
   render();
   if (!edit) { autosave(); saveDraft(); }
 });
+function setMode(on) {
+  touch();
+  work().on = on;
+  if (!edit) { settings.palletOn = on; saveSettings(); }
+  changed();
+}
+for (const b of $('palletMode').children) b.onclick = () => setMode(b.dataset.on === '1');
+const showMode = (box, on) => { for (const b of $(box).children) b.setAttribute('aria-pressed', (b.dataset.on === '1') === on); };
 
 /* Ara verildikten sonraki ilk dokunuşta kaydın o anki hâlini sakla:
    kullanıcı "Yeni tartım"a basmadan sıradaki palete geçerse önceki kayıt geri konabilsin. */
@@ -247,14 +268,17 @@ function render() {
 
   $('gross').classList.toggle('long', w.gross.length > 8);
 
-  const bad = r.problem === 'low' || r.problem === 'pallet';
-  $('panel').dataset.state = r.ok ? 'ok' : bad ? 'err' : 'wait';
+  showMode('palletMode', w.on);
+  $('palletEntry').hidden = !w.on;
+  $('palletNone').hidden = w.on;
+
+  $('panel').dataset.state = r.ok ? 'ok' : r.problem === 'low' ? 'err' : 'wait';
   const showNet = r.ok || r.problem === 'boxes';
   $('net').textContent = showNet ? formatKg(r.net) : '—';
   $('net').parentNode.className = 'net' + (showNet ? sizeOf(r.net) : ' none');
   $('sCount').textContent = r.boxCount;
   $('sBox').textContent = kg(r.boxTare);
-  $('sPallet').textContent = kg(v.pallet);
+  $('sPallet').textContent = palletText(v.pallet);
   $('sTare').textContent = kg(r.tare);
   $('sGross').textContent = v.gross ? kg(v.gross) : '—';
 
@@ -288,7 +312,7 @@ $('primary').onclick = () => {
 
 /* ---------- Kayıt düzenleme ---------- */
 function startEdit(rec) {
-  edit = { id: rec.id, t: rec.t, counts: { ...noBoxes(), ...rec.counts }, gross: formatKg(rec.gross), pallet: formatKg(rec.pallet) };
+  edit = { id: rec.id, t: rec.t, counts: { ...noBoxes(), ...rec.counts }, gross: formatKg(rec.gross), on: rec.pallet > 0, pallet: formatKg(rec.pallet || settings.pallet) };
   go('tartim');
 }
 function saveEdit() {
@@ -345,10 +369,18 @@ function press(key) {
   saveDraft();
   renderQuick();
 }
-const quickValues = () => ({ counts: quick.counts, gross: parseKg(quick.gross), pallet: quick.pallet });
+const quickValues = () => ({ counts: quick.counts, gross: parseKg(quick.gross), pallet: quick.on ? quick.pallet : 0 });
+const followSettings = () => { if (!quick.id) Object.assign(quick, { on: settings.palletOn, pallet: settings.pallet }); };
+for (const b of $('qPalletMode').children) b.onclick = () => {
+  quick.on = settings.palletOn = b.dataset.on === '1';
+  saveSettings();
+  saveDraft();
+  renderQuick();
+};
 
 function renderQuick(error) {
-  if (!quick.id) quick.pallet = settings.pallet;
+  followSettings();
+  showMode('qPalletMode', quick.on);
   $('quickEntry').hidden = quick.done;
   $('quickResult').hidden = !quick.done;
   for (const b of BOXES) {
@@ -362,7 +394,7 @@ function renderQuick(error) {
   $('qGrossVal').textContent = quick.gross || (g ? '' : '—');
   $('qGrossVal').className = g ? 'caret' : '';
   $('pad').querySelector('[data-key=","]').disabled = !g;
-  $('qMsg').textContent = error || `Düşülecek palet darası: ${formatKg(quick.pallet)} kg`;
+  $('qMsg').textContent = error || (quick.on ? `Düşülecek palet darası: ${formatKg(quick.pallet)} kg` : 'Palet düşülmez');
   $('qMsg').classList.toggle('err', !!error);
   if (!quick.done) return;
   const v = quickValues(), r = compute(v);
@@ -371,7 +403,7 @@ function renderQuick(error) {
   fillSum($('qSum'), v, r);
 }
 function calcQuick() {
-  if (!quick.id) quick.pallet = settings.pallet;
+  followSettings();
   const v = quickValues(), r = compute(v);
   if (!r.ok) {
     if (r.problem === 'gross' || r.problem === 'low') pick('gross');
@@ -404,7 +436,7 @@ function fillSum(dl, v, r) {
   for (const b of BOXES) if (v.counts[b.id]) add(`${b.short} koli, ${b.tare} gr`, `${v.counts[b.id]} adet`);
   add('Toplam koli sayısı', r.boxCount);
   add('Toplam koli darası', kg(r.boxTare));
-  add('Palet darası', kg(v.pallet));
+  add('Palet darası', palletText(v.pallet));
   add('Toplam düşülen dara', kg(r.boxTare + v.pallet));
 }
 const dayKey = t => new Date(t).toDateString();
@@ -446,7 +478,7 @@ function recordCard(rec) {
   head.setAttribute('aria-expanded', open);
   const net = el('span', 'kg', formatKg(rec.net));
   net.append(el('small', '', ' kg'));
-  head.append(el('time', '', fTime.format(rec.t)), el('span', 'what', boxText(rec.counts)), net);
+  head.append(el('time', '', fTime.format(rec.t)), el('span', 'what', boxText(rec.counts) + (rec.pallet ? '' : ', paletsiz')), net);
   head.onclick = () => { openRec = open ? null : rec.id; renderHistory(); };
   card.append(head);
   if (open) {
@@ -475,7 +507,7 @@ function recordCard(rec) {
 $('more').onclick = () => { shown += 100; renderHistory(); };
 
 /* ---------- Ayarlar ---------- */
-const PALLET_HINT = 'Yeni tartımlarda bu ağırlık düşülür. Eski kayıtlar değişmez.';
+const PALLET_HINT = 'Paletli tartımlarda bu ağırlık düşülür. Eski kayıtlar değişmez.';
 function hint(text, bad) { $('setPalletHint').textContent = text; $('setPalletHint').classList.toggle('err', !!bad); }
 function setPallet(g) {
   if (g !== settings.pallet) {
@@ -488,9 +520,9 @@ function setPallet(g) {
 }
 bindKg($('setPallet'), () => hint(PALLET_HINT), text => {
   const g = parseKg(text);
-  if (Number.isInteger(g)) return setPallet(g);
+  if (g > 0) return setPallet(g);
   $('setPallet').value = formatKg(settings.pallet);
-  hint(`Ağırlık yazılmadı, ${formatKg(settings.pallet)} kg olarak kaldı. Palet yoksa 0 yazın.`, true);
+  hint(g === 0 ? `Ağırlık ${formatKg(settings.pallet)} kg olarak kaldı. Palet yoksa Tartım ekranında Paletsiz’i seçin.` : `Ağırlık yazılmadı, ${formatKg(settings.pallet)} kg olarak kaldı.`, true);
 });
 $('resetPallet').onclick = () => setPallet(DEFAULT_PALLET);
 

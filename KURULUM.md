@@ -14,7 +14,7 @@ Android bir siteyi uygulama gibi yüklemek için dosyaların **https** adresinde
 ## Bilinmesi gerekenler
 
 - Kayıtlar yalnızca o telefonda durur, hiçbir yere gönderilmez. Chrome'un site verileri silinirse kayıtlar da silinir.
-- Dosyalarda değişiklik yaparsanız `app/sw.js` içindeki `SURUM` değerini artırın. Telefonlar yeni sürümü o zaman alır.
+- Dosyalarda değişiklik yaparsanız `app/sw.js` içindeki `SURUM` değerini artırın. Telefon internete bağlıyken uygulama açılınca yeni sürüm birkaç saniyede iner, bir sonraki açılışta görünür.
 - Koli daraları `app/calc.js` dosyasının başındadır (gram).
 
 ## Testler

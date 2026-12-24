@@ -76,11 +76,13 @@ test('200 rastgele koli kombinasyonu ekranda doğru sonuç verir', async () => {
   for (let i = 0; i < 200; i++) {
     const n = IDS.map(() => (rnd(3) ? rnd(60) : 0));
     if (!n.some(Boolean)) n[rnd(4)] = 1;
-    const pallet = i % 4 ? 14000 : rnd(40000);
+    const off = i % 5 === 0;
+    const pallet = off ? 0 : i % 4 ? 14000 : 1 + rnd(40000);
     const boxTare = n.reduce((s, x, k) => s + x * TARE[IDS[k]], 0);
     const g = boxTare + pallet + 1 + rnd(1500000);
     for (let k = 0; k < 4; k++) await p.fill(`#n-${IDS[k]}`, String(n[k]));
-    await p.fill('#pallet', kg(pallet));
+    await p.evaluate(on => document.querySelector(`#palletMode [data-on="${on}"]`).click(), off ? 0 : 1);
+    if (!off) await p.fill('#pallet', kg(pallet));
     await p.fill('#gross', i % 2 ? kg(g) : kg(g).replace(',', '.'));
     assert.equal(await text(p, '#net'), kg(g - pallet - boxTare));
     assert.equal(await text(p, '#sBox'), kg(boxTare) + ' kg');
@@ -124,9 +126,9 @@ test('eksik ve hatalı girişte uyarır, kaydetmez', async () => {
   await p.fill('#gross', '100'); await p.press('#gross', 'Enter');
   assert.match(await text(p, '#msg'), /Koli adedi girilmedi/);
   await inc(p, 'orta');
-  await p.fill('#pallet', ''); await p.press('#pallet', 'Enter');
-  assert.match(await text(p, '#msg'), /Palet darasını girin/);
-  assert.equal(await p.getAttribute('#panel', 'data-state'), 'err');
+  await p.fill('#pallet', '');
+  assert.match(await text(p, '#msg'), /Palet ağırlığını girin/);
+  assert.notEqual(await p.getAttribute('#panel', 'data-state'), 'ok');
   await p.context().close();
 });
 
@@ -211,12 +213,103 @@ test('palet ayarı kalıcıdır, yeni tartımda kullanılır, eski kaydı deği�
   await p.context().close();
 });
 
+const mode = (p, on) => p.tap(`#palletMode [data-on="${on}"]`);
+const pressed = (p, box) => p.getAttribute(`${box} [data-on="1"]`, 'aria-pressed');
+
+test('paletli / paletsiz: hesap doğru, 14 kg kaybolmaz, seçim hatırlanır', async () => {
+  const p = await open();
+  assert.equal(await pressed(p, '#palletMode'), 'true');
+  await inc(p, 'buyuk', 6); await gross(p, '120');
+  assert.equal(await text(p, '#net'), '102,190');
+  await mode(p, 0);
+  assert.equal(await text(p, '#net'), '116,190');
+  assert.equal(await text(p, '#sPallet'), 'Paletsiz');
+  assert.equal(await text(p, '#sTare'), '3,810 kg');
+  assert.ok(!(await p.isVisible('#pallet')));
+  await p.reload();
+  assert.equal(await pressed(p, '#palletMode'), 'false');
+  assert.equal(await text(p, '#net'), '116,190');
+  await p.tap('#primary');
+  assert.equal(await pressed(p, '#palletMode'), 'false');
+  await mode(p, 1);
+  assert.equal(await p.inputValue('#pallet'), '14,000');
+  await p.reload();
+  assert.equal(await p.inputValue('#pallet'), '14,000');
+  assert.deepEqual((await list(p)).map(r => [r.pallet, r.net]), [[0, 116190]]);
+  await p.context().close();
+});
+
+test('palet alanı silinince ya da 0 yazılınca 14 kg geri gelir', async () => {
+  const p = await open();
+  await p.fill('#pallet', ''); await p.press('#pallet', 'Enter');
+  assert.equal(await p.inputValue('#pallet'), '14,000');
+  await p.fill('#pallet', '0'); await p.press('#pallet', 'Enter');
+  assert.equal(await pressed(p, '#palletMode'), 'false');     // 0 yazmak paletsiz demektir
+  await p.reload();
+  await mode(p, 1);
+  assert.equal(await p.inputValue('#pallet'), '14,000');
+  await nav(p, 'ayarlar');
+  await p.fill('#setPallet', '0'); await p.press('#setPallet', 'Enter');
+  assert.equal(await p.inputValue('#setPallet'), '14,000');
+  assert.match(await text(p, '#setPalletHint'), /Paletsiz/);
+  await p.context().close();
+});
+
+test('eski sürümde 0 kalmış telefon güncellenince 14 kg ile açılır, kayıtlar durur', async () => {
+  const p = await open();
+  await p.goto('about:blank');
+  await p.addInitScript(() => {
+    if (sessionStorage.x) return;
+    sessionStorage.x = 1;
+    const counts = { buyuk: 6, orta: 0, kucuk: 0, cokkucuk: 0 }, none = { buyuk: 0, orta: 0, kucuk: 0, cokkucuk: 0 };
+    localStorage.setItem('tavuk.ayarlar', '{"pallet":0,"theme":"dark"}');
+    localStorage.setItem('tavuk.kayitlar', JSON.stringify([{ id: 'a', t: 1798147994779, counts, gross: 120000, pallet: 0, boxTare: 3810, net: 116190 }]));
+    localStorage.setItem('tavuk.taslak', JSON.stringify({ main: { id: null, counts: none, gross: '', pallet: '0,000', grossDone: false, last: 0, before: null },
+      quick: { id: null, counts: none, gross: '', active: 'buyuk', fresh: true, done: false, pallet: 0 } }));
+  });
+  await p.goto(url);
+  assert.equal(await pressed(p, '#palletMode'), 'true');
+  assert.equal(await p.inputValue('#pallet'), '14,000');
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  await nav(p, 'gecmis');
+  assert.match(await text(p, '.rec .what'), /6 büyük, paletsiz/);
+  await p.context().close();
+});
+
+test('geçmişten düzenlerken palet seçimi yalnızca o kaydı değiştirir', async () => {
+  const p = await open();
+  await inc(p, 'buyuk', 6); await gross(p, '120'); await p.tap('#primary');
+  await nav(p, 'gecmis'); await p.tap('.rec > button'); await p.tap('.rec .edit');
+  await mode(p, 0); await p.tap('#primary');
+  assert.match(await text(p, '.rec .more'), /Palet darasıPaletsiz/);
+  assert.deepEqual((await list(p)).map(r => [r.pallet, r.net]), [[0, 116190]]);
+  await p.tap('.rec .edit'); await mode(p, 1);
+  assert.equal(await p.inputValue('#pallet'), '14,000');
+  await p.tap('#editCancel'); await nav(p, 'tartim');
+  assert.equal(await pressed(p, '#palletMode'), 'true');
+  await p.context().close();
+});
+
+test('hızlı modda paletli / paletsiz', async () => {
+  const p = await open();
+  const keys = async s => { for (const k of s) await p.tap(`[data-key="${k}"]`); };
+  await nav(p, 'hizli');
+  assert.equal(await pressed(p, '#qPalletMode'), 'true');
+  await keys('6'); await p.tap('#qGross'); await keys('120');
+  await p.tap('#qPalletMode [data-on="0"]'); await p.tap('#qCalc');
+  assert.equal(await text(p, '#qNet'), '116,190');
+  await p.tap('#qFix'); await p.tap('#qPalletMode [data-on="1"]'); await p.tap('#qCalc');
+  assert.equal(await text(p, '#qNet'), '102,190');
+  assert.deepEqual((await list(p)).map(r => r.pallet), [14000]);
+  await p.context().close();
+});
+
 test('hızlı mod: birden fazla koli türü, hata, düzeltme, kayıt', async () => {
   const p = await open();
   const keys = async s => { for (const k of s) await p.tap(`[data-key="${k}"]`); };
   await nav(p, 'hizli');
   await p.tap('#qCalc');
-  assert.match(await text(p, '#qMsg'), /Koli adedini|Kantar/);
+  assert.match(await text(p, '#qMsg'), /Koli adedini|Kantar|kantar/);
   await p.tap('#types button:nth-child(1)'); await keys('10');
   await p.tap('#types button:nth-child(2)'); await keys('5');
   await p.tap('#types button:nth-child(3)'); await keys('3');

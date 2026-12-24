@@ -64,8 +64,8 @@ h2{font-size:17px;font-weight:600;line-height:1.2}
 .gross input{height:72px;font-size:46px;padding-left:96px}
 .gross input.long{font-size:36px}
 .gross span{font-size:24px}
-.pallet{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-left:2px}
-.pallet .entry{flex:0 0 176px}
+.pallet{display:grid;grid-template-columns:minmax(0,1fr) 142px;align-items:center;gap:8px}
+.nopallet{text-align:center;color:var(--dim);font-size:16px;font-weight:600}
 .pallet input{height:48px;font-size:24px}
 
 /* Sonuç: mavi = tamam, gri = eksik, kırmızı = hatalı */
@@ -166,6 +166,8 @@ nav :focus-visible{outline-offset:-4px}
 [data-theme=dark] .hint.err{color:#ff9ea4}
 .seg{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px}
 .seg button{height:54px;border-radius:10px;background:var(--tile);font-weight:600}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg.two button{height:48px;font-weight:700;padding:0 4px}
 .seg [aria-pressed=true]{background:var(--blue);color:var(--onblue)}
 
 .toast{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:5;max-width:520px;margin:auto;
@@ -189,6 +191,7 @@ dialog .wide{height:60px;font-size:22px}
 }
 /* Kısa ekranlar */
 @media (max-width:639px) and (max-height:700px){
+  .quick h1{display:none}
   h1{font-size:23px}
   .box button,.box input{height:50px}
   .gross input{height:62px;font-size:42px}
