@@ -45,6 +45,10 @@ try {
       </div>
       <p id="palletNone" class="nopallet">Palet düşülmez</p>
     </div>
+    <div class="entry name" id="nameEntry">
+      <label for="name">İSİM</label>
+      <input id="name" type="text" maxlength="40" list="names" enterkeyhint="done" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Kimi, neyi tartıyorsunuz?">
+    </div>
   </div>
   <section class="panel" id="panel" aria-label="Sonuç">
     <div class="panel-top">
@@ -56,8 +60,8 @@ try {
     </div>
     <p id="msg" class="msg" role="status"></p>
     <dl class="sum">
-      <div><dt>Toplam koli sayısı</dt><dd id="sCount"></dd></div>
-      <div><dt>Toplam koli darası</dt><dd id="sBox"></dd></div>
+      <div><dt>Koli ve kasa sayısı</dt><dd id="sCount"></dd></div>
+      <div><dt>Koli ve kasa darası</dt><dd id="sBox"></dd></div>
       <div><dt>Palet darası</dt><dd id="sPallet"></dd></div>
       <div><dt>Toplam düşülen dara</dt><dd id="sTare"></dd></div>
       <div><dt>Brüt ağırlık</dt><dd id="sGross"></dd></div>
@@ -68,15 +72,16 @@ try {
 <main id="view-hizli" class="view" hidden>
   <div class="scroll quick" id="quickEntry">
     <h1>HIZLI HESAPLAMA</h1>
-    <div id="types" class="types"></div>
+    <div id="types" class="types">
+      <div id="qPalletMode" class="seg two" role="group" aria-label="Palet">
+        <button type="button" data-on="1">PALETLİ</button>
+        <button type="button" data-on="0">PALETSİZ</button>
+      </div>
+    </div>
     <button id="qGross" type="button" class="qgross">
       <span class="lbl">KANTAR AĞIRLIĞI</span>
       <span class="val"><b id="qGrossVal"></b> KG</span>
     </button>
-    <div id="qPalletMode" class="seg two" role="group" aria-label="Palet">
-      <button type="button" data-on="1">PALETLİ</button>
-      <button type="button" data-on="0">PALETSİZ</button>
-    </div>
     <p id="qMsg" class="qmsg" role="status"></p>
     <div id="pad" class="pad"></div>
     <button id="qCalc" type="button" class="calc">HESAPLA</button>
@@ -86,6 +91,10 @@ try {
     <p class="net"><output id="qNet"></output> <span>KG</span></p>
     <p class="msg">Geçmişe kaydedildi</p>
     <dl class="sum" id="qSum"></dl>
+    <div class="entry name">
+      <label for="qName">İSİM</label>
+      <input id="qName" type="text" maxlength="40" list="names" enterkeyhint="done" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Kimi, neyi tartıyorsunuz?">
+    </div>
     <div class="qactions">
       <button id="qFix" type="button" class="ghost">DÜZELT</button>
       <button id="qNew" type="button" class="onslab">YENİ TARTIM</button>
@@ -140,6 +149,8 @@ try {
   <button type="button" data-v="gecmis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.5 6M3 4v5h5M12 7.5V12l3.5 2"/></svg>Geçmiş</button>
   <button type="button" data-v="ayarlar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Ayarlar</button>
 </nav>
+
+<datalist id="names"></datalist>
 
 <div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button id="toastBtn" type="button">GERİ AL</button></div>
 

@@ -64,8 +64,8 @@ const saveSettings = () => store.write(K.settings, settings);
 
 /* ---------- Durum ---------- */
 const noBoxes = () => Object.fromEntries(BOXES.map(b => [b.id, 0]));
-const blankDraft = () => ({ id: null, counts: noBoxes(), gross: '', on: settings.palletOn, pallet: formatKg(settings.pallet), grossDone: false, last: 0, before: null });
-const blankQuick = () => ({ id: null, counts: noBoxes(), gross: '', active: 'buyuk', fresh: true, done: false, on: settings.palletOn, pallet: settings.pallet });
+const blankDraft = () => ({ id: null, name: '', counts: noBoxes(), gross: '', on: settings.palletOn, pallet: formatKg(settings.pallet), grossDone: false, last: 0, before: null });
+const blankQuick = () => ({ id: null, name: '', counts: noBoxes(), gross: '', active: 'buyuk', fresh: true, done: false, on: settings.palletOn, pallet: settings.pallet });
 
 const saved = store.read(K.draft, {});
 const restore = (blank, old) => (old && old.counts ? { ...blank, ...old, counts: { ...blank.counts, ...old.counts } } : blank);
@@ -78,10 +78,11 @@ let shown = 50;
 let saveTimer = 0;
 
 const work = () => edit || draft;
-const values = w => ({ counts: w.counts, gross: parseKg(w.gross), pallet: w.on ? parseKg(w.pallet) : 0 });
+const cleanName = s => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+const values = w => ({ name: cleanName(w.name), counts: w.counts, gross: parseKg(w.gross), pallet: w.on ? parseKg(w.pallet) : 0 });
 const saveDraft = () => store.write(K.draft, { main: draft, quick });
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const isBlank = w => !w.gross && BOXES.every(b => !w.counts[b.id]);
+const isBlank = w => !w.gross && !cleanName(w.name) && BOXES.every(b => !w.counts[b.id]);
 
 /* İlk sürümde paletsiz tartım, palet ağırlığına 0 yazılarak yapılıyordu. */
 if (saved.main && !('on' in saved.main)) draft.on = parseKg(draft.pallet) !== 0 || isBlank(draft);
@@ -90,9 +91,9 @@ if (!(parseKg(draft.pallet) > 0)) draft.pallet = formatKg(settings.pallet);
 if (!(quick.pallet > 0)) quick.pallet = settings.pallet;
 
 function toRecord(v, r, id, time) {
-  return { id: id || newId(), t: time || Date.now(), counts: { ...v.counts }, gross: v.gross, pallet: v.pallet, boxTare: r.boxTare, net: r.net };
+  return { id: id || newId(), t: time || Date.now(), name: v.name, counts: { ...v.counts }, gross: v.gross, pallet: v.pallet, boxTare: r.boxTare, net: r.net };
 }
-const matches = (rec, v) => rec && rec.gross === v.gross && rec.pallet === v.pallet && BOXES.every(b => (rec.counts[b.id] || 0) === v.counts[b.id]);
+const matches = (rec, v) => rec && (rec.name || '') === v.name && rec.gross === v.gross && rec.pallet === v.pallet && BOXES.every(b => (rec.counts[b.id] || 0) === v.counts[b.id]);
 
 /* ---------- Yazılar ---------- */
 const fTime = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -106,9 +107,9 @@ const boxText = counts => BOXES.filter(b => counts[b.id]).map(b => `${counts[b.i
 
 function problemText(r) {
   switch (r.problem) {
-    case 'empty': return 'Koli adedini ve kantar ağırlığını girin';
+    case 'empty': return 'Adetleri ve kantar ağırlığını girin';
     case 'gross': return 'Kantar ağırlığını girin';
-    case 'boxes': return 'Koli adedi girilmedi, kaydedilmedi';
+    case 'boxes': return 'Koli veya kasa girilmedi, kaydedilmedi';
     case 'pallet': return 'Palet ağırlığını girin';
     case 'low': return `Kantar, toplam daradan (${formatKg(r.tare)} kg) fazla olmalı`;
   }
@@ -129,14 +130,15 @@ function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
 
 /* ---------- Ana ekran ---------- */
 const CRATE = w => `<svg class="crate" width="${w}" viewBox="0 0 40 28" aria-hidden="true"><path d="M2 4h36l-3 22H5zM3 11h34M10 17h4M18 17h4M26 17h4"/></svg>`;
+const KASA = '<svg class="crate" width="40" viewBox="0 0 40 28" aria-hidden="true"><path d="M3 3h34v22H3zM3 10h34M3 17.5h34M14.5 10v15M25.5 10v15"/></svg>';
 const rows = {};
 BOXES.forEach((b, i) => {
   const row = el('div', 'box');
-  row.innerHTML = `${CRATE([42, 36, 30, 24][i])}
-    <div class="name">${b.name}<small>${b.tare} GR</small></div>
-    <button type="button" class="dec" aria-label="${b.short} koli azalt"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <input id="n-${b.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" enterkeyhint="done" autocomplete="off" aria-label="${b.short} koli adedi">
-    <button type="button" class="inc" aria-label="${b.short} koli artır"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>`;
+  row.innerHTML = `${b.id === 'kasa' ? KASA : CRATE([42, 36, 30, 24][i])}
+    <div class="name">${b.name}<small>${b.label.toUpperCase()}</small></div>
+    <button type="button" class="dec" aria-label="${b.full} azalt"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <input id="n-${b.id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" enterkeyhint="done" autocomplete="off" aria-label="${b.full} adedi">
+    <button type="button" class="inc" aria-label="${b.full} artır"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>`;
   const [dec, input, inc] = row.querySelectorAll('button, input');
   const set = n => { touch(); work().counts[b.id] = Math.min(999, Math.max(0, n)); changed(); };
   dec.onclick = () => set(work().counts[b.id] - 1);
@@ -191,6 +193,19 @@ bindKg($('pallet'), text => { touch(); work().pallet = text; changed(); }, text 
   render();
   if (!edit) { autosave(); saveDraft(); }
 });
+$('name').addEventListener('input', () => { touch(); work().name = $('name').value; changed(); });
+$('name').addEventListener('blur', () => {
+  work().name = cleanName($('name').value);
+  render();
+  if (!edit) { autosave(); saveDraft(); }
+});
+
+/* Daha önce yazılan isimler, en yenisi başta, yazarken önerilir. */
+function suggestNames() {
+  const names = [...new Set(records.all().sort((a, b) => b.t - a.t).map(r => r.name).filter(Boolean))].slice(0, 30);
+  $('names').replaceChildren(...names.map(n => { const o = el('option'); o.value = n; return o; }));
+}
+for (const id of ['name', 'qName']) $(id).addEventListener('focus', suggestNames);
 function setMode(on) {
   touch();
   work().on = on;
@@ -264,7 +279,7 @@ function render() {
     x.dec.disabled = n === 0;
     x.row.classList.toggle('on', n > 0);
   }
-  for (const id of ['gross', 'pallet']) if (document.activeElement !== $(id)) $(id).value = w[id];
+  for (const id of ['gross', 'pallet', 'name']) if (document.activeElement !== $(id)) $(id).value = w[id];
 
   $('gross').classList.toggle('long', w.gross.length > 8);
 
@@ -312,7 +327,7 @@ $('primary').onclick = () => {
 
 /* ---------- Kayıt düzenleme ---------- */
 function startEdit(rec) {
-  edit = { id: rec.id, t: rec.t, counts: { ...noBoxes(), ...rec.counts }, gross: formatKg(rec.gross), on: rec.pallet > 0, pallet: formatKg(rec.pallet || settings.pallet) };
+  edit = { id: rec.id, t: rec.t, name: rec.name || '', counts: { ...noBoxes(), ...rec.counts }, gross: formatKg(rec.gross), on: rec.pallet > 0, pallet: formatKg(rec.pallet || settings.pallet) };
   go('tartim');
 }
 function saveEdit() {
@@ -339,10 +354,10 @@ const typeBtns = {};
 for (const b of BOXES) {
   const btn = el('button');
   btn.type = 'button';
-  btn.innerHTML = `<span>${b.name}<small>${b.tare} GR</small></span><b></b>`;
+  btn.innerHTML = `<span>${b.name}<small>${b.label.toUpperCase()}</small></span><b></b>`;
   btn.onclick = () => pick(b.id);
   typeBtns[b.id] = btn;
-  $('types').append(btn);
+  $('types').insertBefore(btn, $('qPalletMode'));
 }
 $('qGross').onclick = () => pick('gross');
 const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12v14H9l-6-7zM12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>';
@@ -369,7 +384,7 @@ function press(key) {
   saveDraft();
   renderQuick();
 }
-const quickValues = () => ({ counts: quick.counts, gross: parseKg(quick.gross), pallet: quick.on ? quick.pallet : 0 });
+const quickValues = () => ({ name: cleanName(quick.name), counts: quick.counts, gross: parseKg(quick.gross), pallet: quick.on ? quick.pallet : 0 });
 const followSettings = () => { if (!quick.id) Object.assign(quick, { on: settings.palletOn, pallet: settings.pallet }); };
 for (const b of $('qPalletMode').children) b.onclick = () => {
   quick.on = settings.palletOn = b.dataset.on === '1';
@@ -401,14 +416,22 @@ function renderQuick(error) {
   $('qNet').textContent = formatKg(r.net);
   $('qNet').parentNode.className = 'net' + sizeOf(r.net);
   fillSum($('qSum'), v, r);
+  if (document.activeElement !== $('qName')) $('qName').value = quick.name;
 }
+$('qName').addEventListener('input', () => {
+  quick.name = $('qName').value;
+  const rec = records.find(quick.id);
+  if (rec) records.put({ ...rec, name: cleanName(quick.name) });
+  saveDraft();
+});
+$('qName').addEventListener('blur', () => { quick.name = cleanName(quick.name); renderQuick(); });
 function calcQuick() {
   followSettings();
   const v = quickValues(), r = compute(v);
   if (!r.ok) {
     if (r.problem === 'gross' || r.problem === 'low') pick('gross');
     else if (quick.active === 'gross') pick('buyuk');
-    return renderQuick(r.problem === 'boxes' ? 'Koli adedini girin' : problemText(r));
+    return renderQuick(r.problem === 'boxes' ? 'Koli veya kasa adedini girin' : problemText(r));
   }
   const old = records.find(quick.id);
   const rec = toRecord(v, r, old && old.id, old && old.t);
@@ -433,9 +456,9 @@ function fillSum(dl, v, r) {
   dl.textContent = '';
   const add = (k, x) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', x)); dl.append(d); };
   add('Brüt ağırlık', kg(v.gross));
-  for (const b of BOXES) if (v.counts[b.id]) add(`${b.short} koli, ${b.tare} gr`, `${v.counts[b.id]} adet`);
-  add('Toplam koli sayısı', r.boxCount);
-  add('Toplam koli darası', kg(r.boxTare));
+  for (const b of BOXES) if (v.counts[b.id]) add(`${b.full}, ${b.label}`, `${v.counts[b.id]} adet`);
+  add('Koli ve kasa sayısı', r.boxCount);
+  add('Koli ve kasa darası', kg(r.boxTare));
   add('Palet darası', palletText(v.pallet));
   add('Toplam düşülen dara', kg(r.boxTare + v.pallet));
 }
@@ -478,7 +501,10 @@ function recordCard(rec) {
   head.setAttribute('aria-expanded', open);
   const net = el('span', 'kg', formatKg(rec.net));
   net.append(el('small', '', ' kg'));
-  head.append(el('time', '', fTime.format(rec.t)), el('span', 'what', boxText(rec.counts) + (rec.pallet ? '' : ', paletsiz')), net);
+  const what = el('span', 'what');
+  if (rec.name) what.append(el('span', 'who', rec.name));
+  what.append(boxText(rec.counts) + (rec.pallet ? '' : ', paletsiz'));
+  head.append(el('time', '', fTime.format(rec.t)), what, net);
   head.onclick = () => { openRec = open ? null : rec.id; renderHistory(); };
   card.append(head);
   if (open) {
@@ -487,6 +513,11 @@ function recordCard(rec) {
     fillSum(dl, rec, { boxCount: BOXES.reduce((s, b) => s + (rec.counts[b.id] || 0), 0), boxTare: rec.boxTare });
     when.append(el('dt', '', 'Tarih ve saat'), el('dd', '', fFull.format(rec.t)));
     dl.prepend(when);
+    if (rec.name) {
+      const who = el('div');
+      who.append(el('dt', '', 'İsim'), el('dd', 'free', rec.name));
+      dl.prepend(who);
+    }
     const del = el('button', 'del', 'SİL'), ed = el('button', 'edit', 'DÜZENLE');
     del.type = ed.type = 'button';
     del.onclick = () => {
@@ -570,7 +601,7 @@ for (const b of $('nav').children) b.onclick = () => { hideToast(); go(b.dataset
 addEventListener('focusin', e => {
   if (e.target.tagName !== 'INPUT') return;
   document.body.classList.add('typing');
-  setTimeout(() => { if (document.activeElement === e.target) { e.target.select(); e.target.scrollIntoView({ block: 'nearest' }); } }, 0);
+  setTimeout(() => { if (document.activeElement === e.target) { if (!e.target.list) e.target.select(); e.target.scrollIntoView({ block: 'nearest' }); } }, 0);
 });
 addEventListener('focusout', () => document.body.classList.remove('typing'));
 addEventListener('keydown', e => {

@@ -1,10 +1,11 @@
 /* Hesaplama çekirdeği. Bütün ağırlıklar gram cinsinden tam sayıdır. */
 const Calc = (() => {
   const BOXES = [
-    { id: 'buyuk', name: 'BÜYÜK', short: 'Büyük', tare: 635 },
-    { id: 'orta', name: 'ORTA', short: 'Orta', tare: 585 },
-    { id: 'kucuk', name: 'KÜÇÜK', short: 'Küçük', tare: 500 },
-    { id: 'cokkucuk', name: 'ÇOK KÜÇÜK', short: 'Çok küçük', tare: 400 },
+    { id: 'buyuk', name: 'BÜYÜK', short: 'Büyük', full: 'Büyük koli', tare: 635, label: '635 gr' },
+    { id: 'orta', name: 'ORTA', short: 'Orta', full: 'Orta koli', tare: 585, label: '585 gr' },
+    { id: 'kucuk', name: 'KÜÇÜK', short: 'Küçük', full: 'Küçük koli', tare: 500, label: '500 gr' },
+    { id: 'cokkucuk', name: 'ÇOK KÜÇÜK', short: 'Çok küçük', full: 'Çok küçük koli', tare: 400, label: '400 gr' },
+    { id: 'kasa', name: 'KASA', short: 'Kasa', full: 'Kasa', tare: 2000, label: '2 kg' },
   ];
   const DEFAULT_PALLET = 14000;
 

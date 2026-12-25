@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { BOXES, parseKg, cleanKg, formatKg, compute } = require('../app/calc.js');
 
-const c = (buyuk = 0, orta = 0, kucuk = 0, cokkucuk = 0) => ({ buyuk, orta, kucuk, cokkucuk });
+const c = (buyuk = 0, orta = 0, kucuk = 0, cokkucuk = 0, kasa = 0) => ({ buyuk, orta, kucuk, cokkucuk, kasa });
 
 test('koli daraları tarifle aynı', () => {
-  assert.deepEqual(BOXES.map(b => b.tare), [635, 585, 500, 400]);
+  assert.deepEqual(BOXES.map(b => b.tare), [635, 585, 500, 400, 2000]);
 });
 
 test('tarifteki örnek: 6 büyük, 14 kg palet, 120 kg kantar = 102,190 kg', () => {
@@ -39,25 +39,34 @@ test('elle hesaplanmış karışık koliler', () => {
   }
 });
 
-test('0-12 arası bütün koli kombinasyonları (28.561) kuruşu kuruşuna doğru', () => {
+test('kasa 2 kg düşer, kolilerle birlikte de doğru', () => {
+  assert.equal(compute({ counts: c(0, 0, 0, 0, 1), gross: 50000, pallet: 14000 }).net, 34000);
+  const r = compute({ counts: c(6, 0, 0, 2, 3), gross: 120000, pallet: 14000 });
+  assert.deepEqual([r.boxCount, r.boxTare, r.tare, r.net], [11, 10610, 24610, 95390]);
+  // Kasa alanı olmayan eski kayıtlar aynı sonucu verir
+  assert.equal(compute({ counts: { buyuk: 6 }, gross: 120000, pallet: 14000 }).net, 102190);
+});
+
+test('0-8 arası bütün koli ve kasa kombinasyonları (59.049) gramına kadar doğru', () => {
   let n = 0;
-  for (let a = 0; a <= 12; a++) for (let b = 0; b <= 12; b++)
-    for (let d = 0; d <= 12; d++) for (let e = 0; e <= 12; e++) {
+  for (let a = 0; a <= 8; a++) for (let b = 0; b <= 8; b++) for (let k = 0; k <= 8; k++)
+    for (let d = 0; d <= 8; d++) for (let e = 0; e <= 8; e++) {
       // Bağımsız yol: koli koli toplayarak
       let tare = 0n;
       for (let i = 0; i < a; i++) tare += 635n;
       for (let i = 0; i < b; i++) tare += 585n;
       for (let i = 0; i < d; i++) tare += 500n;
       for (let i = 0; i < e; i++) tare += 400n;
+      for (let i = 0; i < k; i++) tare += 2000n;
       const gross = 200000 + ((a * 7919 + b * 104729 + d * 1299709 + e * 15485863) % 900001);
       const pallet = (a + b * 3 + d * 5 + e * 7) * 250;
-      const r = compute({ counts: c(a, b, d, e), gross, pallet });
+      const r = compute({ counts: c(a, b, d, e, k), gross, pallet });
       assert.equal(BigInt(r.boxTare), tare);
       assert.equal(BigInt(r.net), BigInt(gross) - BigInt(pallet) - tare);
       assert.ok(Number.isSafeInteger(r.net));
       n++;
     }
-  assert.equal(n, 28561);
+  assert.equal(n, 59049);
 });
 
 test('ağırlık okuma: virgül, nokta, eksik ondalık', () => {

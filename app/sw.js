@@ -1,6 +1,6 @@
 /* Uygulama dosyalarını telefona indirir, sonra hep telefondan açar.
    Dosyalarda değişiklik yaptığınızda SURUM'u artırın; telefonlar yeni sürümü o zaman alır. */
-const SURUM = 'tavuk-tartim-2';
+const SURUM = 'tavuk-tartim-3';
 const FILES = [
   './', 'index.html', 'style.css', 'calc.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',

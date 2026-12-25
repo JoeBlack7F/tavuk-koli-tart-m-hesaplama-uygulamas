@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '../app');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const TARE = { buyuk: 635, orta: 585, kucuk: 500, cokkucuk: 400 };
+const TARE = { buyuk: 635, orta: 585, kucuk: 500, cokkucuk: 400, kasa: 2000 };
 const IDS = Object.keys(TARE);
 let server, browser, url;
 const errors = [];
@@ -75,12 +75,12 @@ test('200 rastgele koli kombinasyonu ekranda doğru sonuç verir', async () => {
   const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
   for (let i = 0; i < 200; i++) {
     const n = IDS.map(() => (rnd(3) ? rnd(60) : 0));
-    if (!n.some(Boolean)) n[rnd(4)] = 1;
+    if (!n.some(Boolean)) n[rnd(5)] = 1;
     const off = i % 5 === 0;
     const pallet = off ? 0 : i % 4 ? 14000 : 1 + rnd(40000);
     const boxTare = n.reduce((s, x, k) => s + x * TARE[IDS[k]], 0);
     const g = boxTare + pallet + 1 + rnd(1500000);
-    for (let k = 0; k < 4; k++) await p.fill(`#n-${IDS[k]}`, String(n[k]));
+    for (let k = 0; k < 5; k++) await p.fill(`#n-${IDS[k]}`, String(n[k]));
     await p.evaluate(on => document.querySelector(`#palletMode [data-on="${on}"]`).click(), off ? 0 : 1);
     if (!off) await p.fill('#pallet', kg(pallet));
     await p.fill('#gross', i % 2 ? kg(g) : kg(g).replace(',', '.'));
@@ -118,13 +118,13 @@ test('virgül ve nokta aynı sonucu verir, çıkınca üç ondalığa tamamlanı
 
 test('eksik ve hatalı girişte uyarır, kaydetmez', async () => {
   const p = await open();
-  assert.match(await text(p, '#msg'), /Koli adedini ve kantar/);
+  assert.match(await text(p, '#msg'), /Adetleri ve kantar/);
   await gross(p, '12');
   assert.match(await text(p, '#msg'), /fazla olmalı/);
   assert.equal(await p.getAttribute('#panel', 'data-state'), 'err');
   assert.equal(await text(p, '#net'), '—');
   await p.fill('#gross', '100'); await p.press('#gross', 'Enter');
-  assert.match(await text(p, '#msg'), /Koli adedi girilmedi/);
+  assert.match(await text(p, '#msg'), /Koli veya kasa girilmedi/);
   await inc(p, 'orta');
   await p.fill('#pallet', '');
   assert.match(await text(p, '#msg'), /Palet ağırlığını girin/);
@@ -273,6 +273,10 @@ test('eski sürümde 0 kalmış telefon güncellenince 14 kg ile açılır, kay�
   assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'dark');
   await nav(p, 'gecmis');
   assert.match(await text(p, '.rec .what'), /6 büyük, paletsiz/);
+  await p.tap('.rec > button'); await p.tap('.rec .edit');      // kasa ve isim alanı olmayan eski kayıt
+  assert.equal(await p.inputValue('#n-kasa'), '0');
+  assert.equal(await p.inputValue('#name'), '');
+  assert.equal(await text(p, '#msg'), 'Kayıttaki değerler');
   await p.context().close();
 });
 
@@ -304,12 +308,74 @@ test('hızlı modda paletli / paletsiz', async () => {
   await p.context().close();
 });
 
+test('kasa çok küçük kolinin altındadır, 2 kg düşer', async () => {
+  const p = await open();
+  assert.match(await text(p, '#boxes .box:last-child .name'), /KASA\s*2 KG/);
+  await inc(p, 'kasa', 3); await gross(p, '120');
+  assert.equal(await text(p, '#net'), '100,000');
+  assert.equal(await text(p, '#sBox'), '6,000 kg');
+  await nav(p, 'gecmis');
+  assert.match(await text(p, '.rec .what'), /3 kasa/);
+  await p.tap('.rec > button');
+  assert.match(await text(p, '.rec .more'), /Kasa, 2 kg3 adet/);
+  await p.context().close();
+});
+
+test('isim: tartarken yazılır, geçmişte görünür, düzenlenir, sonraki tartıma taşınmaz', async () => {
+  const p = await open();
+  const name = async (s, t) => { await p.fill(s, t); await p.press(s, 'Enter'); };
+  await inc(p, 'buyuk', 6); await gross(p, '120');
+  await name('#name', '  Ahmet <b>Usta</b> göğüs ');
+  assert.equal((await list(p))[0].name, 'Ahmet <b>Usta</b> göğüs');
+  await p.reload();
+  assert.equal(await p.inputValue('#name'), 'Ahmet <b>Usta</b> göğüs');
+  await p.tap('#primary');
+  assert.equal(await p.inputValue('#name'), '');
+  await inc(p, 'orta'); await gross(p, '50'); await p.tap('#primary');
+  await nav(p, 'gecmis');
+  assert.equal(await text(p, '.rec .who'), 'Ahmet <b>Usta</b> göğüs');
+  assert.equal(await p.locator('.rec .who').count(), 1);
+  await p.tap('.rec:not(:has(.who)) > button'); await p.tap('.rec .edit');
+  await name('#name', 'Mehmet');
+  assert.equal(await text(p, '#msg'), 'Değişiklik henüz kaydedilmedi');
+  await p.tap('#primary');
+  assert.match(await text(p, '.rec .more'), /İsimMehmet/);
+  assert.deepEqual((await list(p)).map(r => [r.name, r.net]), [['Ahmet <b>Usta</b> göğüs', 102190], ['Mehmet', 35415]]);
+  await p.tap('.rec .edit'); await p.tap('#name');           // eski isimler önerilir
+  assert.deepEqual(await p.$$eval('#names option', o => o.map(x => x.value)), ['Mehmet', 'Ahmet <b>Usta</b> göğüs']);
+  await p.context().close();
+});
+
+test('hızlı modda sonuç ekranında isim verilir', async () => {
+  const p = await open();
+  await nav(p, 'hizli');
+  await p.tap('#types > button:nth-child(5)'); await p.tap('[data-key="2"]');
+  await p.tap('#qGross'); for (const k of '118') await p.tap(`[data-key="${k}"]`);
+  await p.tap('#qCalc');
+  assert.equal(await text(p, '#qNet'), '100,000');
+  await p.fill('#qName', 'Kanat'); await p.press('#qName', 'Enter');
+  assert.deepEqual((await list(p)).map(r => [r.name, r.net]), [['Kanat', 100000]]);
+  await p.tap('#qFix'); await p.tap('#qCalc');
+  assert.equal(await p.inputValue('#qName'), 'Kanat');
+  await p.tap('#qNew'); await p.tap('[data-key="1"]'); await p.tap('#qGross'); await p.tap('[data-key="5"]'); await p.tap('[data-key="0"]'); await p.tap('#qCalc');
+  assert.equal(await p.inputValue('#qName'), '');
+  assert.deepEqual((await list(p)).map(r => r.name), ['Kanat', '']);
+  await p.context().close();
+});
+
+test('360x735 telefonda bütün girişler kaydırmadan görünür', async () => {
+  const p = await open();
+  const end = await p.evaluate(() => [document.querySelector('#nameEntry').getBoundingClientRect().bottom, document.querySelector('#panel').getBoundingClientRect().top]);
+  assert.ok(end[0] <= end[1], end.join(' > '));
+  await p.context().close();
+});
+
 test('hızlı mod: birden fazla koli türü, hata, düzeltme, kayıt', async () => {
   const p = await open();
   const keys = async s => { for (const k of s) await p.tap(`[data-key="${k}"]`); };
   await nav(p, 'hizli');
   await p.tap('#qCalc');
-  assert.match(await text(p, '#qMsg'), /Koli adedini|Kantar|kantar/);
+  assert.match(await text(p, '#qMsg'), /Adetleri/);
   await p.tap('#types button:nth-child(1)'); await keys('10');
   await p.tap('#types button:nth-child(2)'); await keys('5');
   await p.tap('#types button:nth-child(3)'); await keys('3');
@@ -392,6 +458,7 @@ test('en uzun sayılarda ve dar ekranda taşma yok, butonlar en az 44 px', async
     const p = await open({ viewport: { width, height } });
     for (const id of IDS) await p.fill(`#n-${id}`, '888');
     await p.fill('#gross', '99999,999'); await p.press('#gross', 'Enter');
+    await p.fill('#name', 'Çokuzunbirisimdirbubirsatırasığmayacakxx'); await p.press('#name', 'Enter');
     for (const v of ['tartim', 'hizli', 'gecmis', 'ayarlar']) {
       await nav(p, v);
       if (v === 'gecmis') await p.tap('.rec > button');
@@ -401,7 +468,7 @@ test('en uzun sayılarda ve dar ekranda taşma yok, butonlar en az 44 px', async
           const r = e.getBoundingClientRect();
           if (!r.width || e.closest('svg') || e.closest('.toast')) continue;
           if (r.right > innerWidth + 1 || r.left < -1) out.push('taşma ' + e.tagName + '.' + e.className + '#' + e.id);
-          if (e.tagName === 'INPUT' && e.scrollWidth > e.clientWidth + 1) out.push('kesik ' + e.id);
+          if (e.tagName === 'INPUT' && !/name/i.test(e.id) && e.scrollWidth > e.clientWidth + 1) out.push('kesik ' + e.id);
           if (['BUTTON', 'INPUT'].includes(e.tagName) && r.height < 44) out.push('küçük ' + e.className + e.id + r.height);
           if (e.tagName !== 'INPUT' && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1) out.push('içerik ' + e.tagName + '.' + e.className + '#' + e.id);
         }
