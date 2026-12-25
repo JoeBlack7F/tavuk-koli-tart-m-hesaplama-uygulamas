@@ -79,6 +79,8 @@ h2{font-size:17px;font-weight:600;line-height:1.2}
 .entry.name input{text-align:left;font-size:19px;font-weight:600;height:46px;padding:0 12px 0 10px}
 .entry.name input::placeholder{font-weight:500;font-size:17px;color:var(--dim)}
 .panel .name{color:var(--ink);background:var(--well)}
+.names{display:flex;gap:6px;overflow-x:auto}
+.names button{flex:none;max-width:70%;height:44px;padding:0 14px;border-radius:10px;background:var(--tile);color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Sonuç: mavi = tamam, gri = eksik, kırmızı = hatalı */
 .panel{flex:none;background:var(--wait);color:var(--ink);padding:10px 14px}
@@ -154,6 +156,7 @@ nav :focus-visible{outline-offset:-4px}
 .panel.full .sum{grid-template-columns:1fr;font-size:20px;gap:9px;margin:0 0 16px}
 .panel.full .name{margin-bottom:12px}
 .panel.full .name input{height:54px}
+.panel.full .names{margin-bottom:12px}
 .qactions{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}
 .qactions button{width:100%;height:68px;border-radius:10px;font-size:22px}
 .ghost{background:none;box-shadow:inset 0 0 0 2px currentColor}

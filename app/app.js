@@ -193,19 +193,34 @@ bindKg($('pallet'), text => { touch(); work().pallet = text; changed(); }, text 
   render();
   if (!edit) { autosave(); saveDraft(); }
 });
-$('name').addEventListener('input', () => { touch(); work().name = $('name').value; changed(); });
-$('name').addEventListener('blur', () => {
-  work().name = cleanName($('name').value);
+/* İsim alanı. Önceki isimler, en yenisi başta, altında buton olarak çıkar.
+   (Tarayıcının datalist önerisi, başka alandan geçince yazılanı yutabiliyordu.) */
+function bindName(input, box, onType, onLeave) {
+  let names = [];
+  const suggest = all => {               // alan açılınca hepsi, yazdıkça uyanlar
+    const q = cleanName(input.value).toLocaleLowerCase('tr');
+    const hits = names.filter(n => { const l = n.toLocaleLowerCase('tr'); return l !== q && (all || l.includes(q)); }).slice(0, 6);
+    box.replaceChildren(...hits.map(n => {
+      const b = el('button', '', n);
+      b.type = 'button';
+      b.onclick = () => { input.value = n; onType(n); input.blur(); };
+      return b;
+    }));
+    box.hidden = !hits.length;
+  };
+  box.addEventListener('mousedown', e => e.preventDefault());   // butona basınca alan kapanmasın
+  input.addEventListener('focus', () => {
+    names = [...new Set(records.all().sort((a, b) => b.t - a.t).map(r => r.name).filter(Boolean))];
+    suggest(true);
+  });
+  input.addEventListener('input', () => { onType(input.value); suggest(); });
+  input.addEventListener('blur', () => { box.hidden = true; onLeave(cleanName(input.value)); });
+}
+bindName($('name'), $('nameHints'), text => { touch(); work().name = text; changed(); }, text => {
+  work().name = text;
   render();
   if (!edit) { autosave(); saveDraft(); }
 });
-
-/* Daha önce yazılan isimler, en yenisi başta, yazarken önerilir. */
-function suggestNames() {
-  const names = [...new Set(records.all().sort((a, b) => b.t - a.t).map(r => r.name).filter(Boolean))].slice(0, 30);
-  $('names').replaceChildren(...names.map(n => { const o = el('option'); o.value = n; return o; }));
-}
-for (const id of ['name', 'qName']) $(id).addEventListener('focus', suggestNames);
 function setMode(on) {
   touch();
   work().on = on;
@@ -418,13 +433,12 @@ function renderQuick(error) {
   fillSum($('qSum'), v, r);
   if (document.activeElement !== $('qName')) $('qName').value = quick.name;
 }
-$('qName').addEventListener('input', () => {
-  quick.name = $('qName').value;
+bindName($('qName'), $('qNameHints'), text => {
+  quick.name = text;
   const rec = records.find(quick.id);
-  if (rec) records.put({ ...rec, name: cleanName(quick.name) });
+  if (rec) records.put({ ...rec, name: cleanName(text) });
   saveDraft();
-});
-$('qName').addEventListener('blur', () => { quick.name = cleanName(quick.name); renderQuick(); });
+}, text => { quick.name = text; saveDraft(); renderQuick(); });
 function calcQuick() {
   followSettings();
   const v = quickValues(), r = compute(v);
@@ -598,10 +612,22 @@ addEventListener('popstate', e => { const v = (e.state && e.state.v) || 'tartim'
 for (const b of $('nav').children) b.onclick = () => { hideToast(); go(b.dataset.v); };
 
 /* ---------- Klavye ---------- */
+let focusedAt = 0;
+/* Kantar, palet ve isim birlikte görünsün: klavye açıkken birinden diğerine doğrudan dokunulabilsin. */
+function reveal(input) {
+  const scroller = input.closest('#view-tartim .scroll');
+  if (scroller && !input.closest('.box')) scroller.scrollTop = scroller.scrollHeight;
+  input.scrollIntoView({ block: 'nearest' });
+}
 addEventListener('focusin', e => {
   if (e.target.tagName !== 'INPUT') return;
+  focusedAt = Date.now();
   document.body.classList.add('typing');
-  setTimeout(() => { if (document.activeElement === e.target) { if (!e.target.list) e.target.select(); e.target.scrollIntoView({ block: 'nearest' }); } }, 0);
+  setTimeout(() => {
+    if (document.activeElement !== e.target) return;
+    if (!e.target.closest('.name')) e.target.select();
+    reveal(e.target);
+  }, 0);
 });
 addEventListener('focusout', () => document.body.classList.remove('typing'));
 addEventListener('keydown', e => {
@@ -609,14 +635,20 @@ addEventListener('keydown', e => {
   e.preventDefault();   // aynı tuş vuruşu, açılan pencerenin butonuna basmasın
   e.target.blur();
 });
-let lastHeight = innerHeight;
+/* Klavye telefonun geri tuşuyla kapatılınca alanı da kapat ki değer tamamlanıp kaydedilsin.
+   Bir alandan diğerine geçerken klavye bir an kapanıp açılabilir; o yüzden bekleyip yeniden bakılır. */
+let lastHeight = innerHeight, closeTimer = 0;
 addEventListener('resize', () => {
-  const a = document.activeElement;
+  const a = document.activeElement, tall = innerHeight;
   if (a && a.tagName === 'INPUT') {
-    if (innerHeight - lastHeight > 120) a.blur();              // klavye geri tuşuyla kapandı
-    else a.scrollIntoView({ block: 'nearest' });
+    if (tall - lastHeight > 120) {
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        if (document.activeElement === a && innerHeight >= tall) a.blur();
+      }, Math.max(500, 900 - (Date.now() - focusedAt)));
+    } else reveal(a);
   }
-  lastHeight = innerHeight;
+  lastHeight = tall;
 });
 
 /* ---------- Açılış ---------- */

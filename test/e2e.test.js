@@ -342,7 +342,55 @@ test('isim: tartarken yazılır, geçmişte görünür, düzenlenir, sonraki tar
   assert.match(await text(p, '.rec .more'), /İsimMehmet/);
   assert.deepEqual((await list(p)).map(r => [r.name, r.net]), [['Ahmet <b>Usta</b> göğüs', 102190], ['Mehmet', 35415]]);
   await p.tap('.rec .edit'); await p.tap('#name');           // eski isimler önerilir
-  assert.deepEqual(await p.$$eval('#names option', o => o.map(x => x.value)), ['Mehmet', 'Ahmet <b>Usta</b> göğüs']);
+  assert.deepEqual(await p.$$eval('#nameHints button', o => o.map(x => x.textContent)), ['Ahmet <b>Usta</b> göğüs']);
+  await p.context().close();
+});
+
+/* Ekran klavyesi: açılınca görünen alan k kadar kısalır. Alanlara yalnızca gerçekten göründükleri yerden dokunulur. */
+const keyboard = (p, w, h, k) => ({ up: () => p.setViewportSize({ width: w, height: h - k }), down: () => p.setViewportSize({ width: w, height: h }) });
+const finger = async (p, s) => {
+  const at = await p.evaluate(s => {
+    const e = document.querySelector(s), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return document.elementFromPoint(x, y) === e ? [x, y] : null;
+  }, s);
+  assert.ok(at, s + ' ekranda görünmüyor');
+  await p.touchscreen.tap(...at);
+};
+for (const [w, h, k] of [[360, 600, 270], [360, 660, 290], [360, 735, 290], [412, 850, 310]])
+  test(`ekran klavyesiyle kantardan isme geçilir (${w}x${h})`, async () => {
+    const flows = {
+      'doğrudan dokununca': async (p, kb) => { await finger(p, '#name'); },
+      'klavye bir an kapanıp açılınca': async (p, kb) => { await finger(p, '#name'); await kb.down(); await p.waitForTimeout(60); await kb.up(); },
+      'tamam tuşundan hemen sonra': async (p, kb) => { await p.keyboard.press('Enter'); await p.waitForTimeout(30); await p.tap('#name'); await kb.down(); await p.waitForTimeout(200); await kb.up(); },
+      'klavye kapandıktan sonra': async (p, kb) => { await p.keyboard.press('Enter'); await kb.down(); await p.waitForTimeout(300); await finger(p, '#name'); await kb.up(); },
+      'geri tuşuyla kapatınca': async (p, kb) => { await kb.down(); await p.waitForTimeout(1100); assert.equal(await p.inputValue('#gross'), '120,000'); await finger(p, '#name'); await kb.up(); },
+    };
+    await Promise.all(Object.entries(flows).map(async ([name, run]) => {
+      const p = await open({ viewport: { width: w, height: h } }), kb = keyboard(p, w, h, k);
+      await inc(p, 'buyuk', 6);
+      await finger(p, '#gross'); await kb.up(); await p.waitForTimeout(120); await p.keyboard.type('120');
+      await run(p, kb);
+      await p.waitForTimeout(700);
+      await p.keyboard.type('Ahmet');
+      assert.equal(await p.inputValue('#name'), 'Ahmet', name);
+      await p.keyboard.press('Enter'); await kb.down();
+      assert.deepEqual((await list(p)).map(r => [r.name, r.net]), [['Ahmet', 102190]], name);
+      await p.context().close();
+    }));
+  });
+
+test('önceki isme tek dokunuşla yazılır, hızlı modda da', async () => {
+  const p = await open(), kb = keyboard(p, 360, 735, 290);
+  await inc(p, 'orta'); await gross(p, '50'); await p.fill('#name', 'İbrahim Usta'); await p.press('#name', 'Enter'); await p.tap('#primary');
+  await inc(p, 'orta'); await gross(p, '60');
+  await p.tap('#name'); await kb.up(); await p.waitForTimeout(100);
+  await p.keyboard.type('ibr'); await finger(p, '#nameHints button'); await kb.down();
+  assert.equal(await p.inputValue('#name'), 'İbrahim Usta');
+  assert.ok(!(await p.isVisible('#nameHints')));
+  await nav(p, 'hizli');
+  await p.tap('[data-key="1"]'); await p.tap('#qGross'); await p.tap('[data-key="9"]'); await p.tap('[data-key="0"]'); await p.tap('#qCalc');
+  await finger(p, '#qName'); await kb.up(); await p.waitForTimeout(100); await finger(p, '#qNameHints button'); await kb.down();
+  assert.deepEqual((await list(p)).map(r => r.name), ['İbrahim Usta', 'İbrahim Usta', 'İbrahim Usta']);
   await p.context().close();
 });
 
